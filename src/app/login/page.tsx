@@ -2,21 +2,33 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const router = useRouter();
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    setError("");
     setLoading(true);
-    // Simulate login
-    setTimeout(() => {
+
+    const supabase = createClient();
+    const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
+
+    if (authError) {
+      setError(authError.message);
       setLoading(false);
-      window.location.href = "/dashboard";
-    }, 1000);
+      return;
+    }
+
+    router.push("/dashboard");
+    router.refresh();
   }
 
   return (
@@ -99,6 +111,13 @@ export default function LoginPage() {
               </button>
               <span className="text-sm text-[#94A3B8]">Remember me</span>
             </div>
+
+            {/* Error */}
+            {error && (
+              <div className="px-4 py-3 rounded-xl bg-[#4a1515] border border-[#EF4444]/30 text-sm text-[#EF4444]">
+                {error}
+              </div>
+            )}
 
             {/* Submit */}
             <button

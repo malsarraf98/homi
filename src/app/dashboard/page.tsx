@@ -1,11 +1,16 @@
+"use client";
+
 import Link from "next/link";
+import { useState, useEffect } from "react";
 import {
-  leads,
+  Lead,
   getScoreColor,
   getScoreGlowClass,
   getStatusStyle,
   estimatedPipelineValue,
 } from "@/lib/mockData";
+import { fetchLeads, seedLeadsForUser } from "@/lib/supabaseLeads";
+import { createClient } from "@/lib/supabase/client";
 
 function StatCard({
   label,
@@ -33,9 +38,38 @@ function StatCard({
 }
 
 export default function DashboardPage() {
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function loadLeads() {
+      setLoading(true);
+      let data = await fetchLeads();
+
+      if (data.length === 0) {
+        const supabase = createClient();
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+          await seedLeadsForUser(user.id);
+          data = await fetchLeads();
+        }
+      }
+
+      setLeads(data);
+      setLoading(false);
+    }
+
+    loadLeads();
+  }, []);
+
+  if (loading) {
+    return <div className="p-6 text-[#64748B]">Loading...</div>;
+  }
+
   const hotLeads = leads.filter((l) => l.status === "Hot");
   const topFive = [...leads].sort((a, b) => b.aiScore - a.aiScore).slice(0, 5);
   const pipeline = estimatedPipelineValue(leads);
+  const topLead = topFive[0] ?? null;
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-8">
@@ -79,10 +113,15 @@ export default function DashboardPage() {
             <span className="w-1.5 h-1.5 rounded-full bg-[#3B82F6] animate-pulse"></span>
           </div>
           <p className="text-sm text-[#F1F5F9] leading-relaxed">
-            Your hottest lead this week is{" "}
-            <span className="font-semibold text-[#3B82F6]">Sarah Chen</span> from Newton — she viewed 18
-            listings and is pre-approved for $750K. Recommend immediate outreach to schedule a private
-            showing before she engages with a competing agent.
+            {topLead ? (
+              <>
+                Your hottest lead this week is{" "}
+                <span className="font-semibold text-[#3B82F6]">{topLead.name}</span> from{" "}
+                {topLead.address} — {topLead.aiInsight}
+              </>
+            ) : (
+              "Add leads to your pipeline to get AI-powered insights."
+            )}
           </p>
         </div>
       </div>

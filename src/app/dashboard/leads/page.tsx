@@ -1,9 +1,8 @@
 "use client";
 
-import { useState, useCallback, Suspense } from "react";
+import { useState, useCallback, useEffect, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import {
-  leads as initialLeads,
   Lead,
   LeadStatus,
   LeadNote,
@@ -11,6 +10,7 @@ import {
   getScoreGlowClass,
   getStatusStyle,
 } from "@/lib/mockData";
+import { fetchLeads, updateLeadStatus, addLeadNote } from "@/lib/supabaseLeads";
 import LeadDetailPanel from "@/components/LeadDetailPanel";
 
 type SortKey = "score-desc" | "score-asc" | "name-asc" | "activity-desc";
@@ -27,12 +27,23 @@ function formatActivity(iso: string) {
 }
 
 function LeadsContent() {
-  const [leadsData, setLeadsData] = useState<Lead[]>(initialLeads);
+  const [leadsData, setLeadsData] = useState<Lead[]>([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<LeadStatus | "All">("All");
   const [sortKey, setSortKey] = useState<SortKey>("score-desc");
   const searchParams = useSearchParams();
   const router = useRouter();
+
+  useEffect(() => {
+    async function loadLeads() {
+      setLoading(true);
+      const data = await fetchLeads();
+      setLeadsData(data);
+      setLoading(false);
+    }
+    loadLeads();
+  }, []);
 
   // Derive selected lead ID directly from URL — no effect needed
   const selectedLeadId = searchParams.get("id");
@@ -48,18 +59,20 @@ function LeadsContent() {
     router.replace("/dashboard/leads", { scroll: false });
   }, [router]);
 
-  const handleStatusChange = useCallback((id: string, status: LeadStatus) => {
+  const handleStatusChange = useCallback(async (id: string, status: LeadStatus) => {
     setLeadsData((prev) =>
       prev.map((l) => (l.id === id ? { ...l, status } : l))
     );
+    await updateLeadStatus(id, status);
   }, []);
 
-  const handleNoteAdd = useCallback((id: string, note: LeadNote) => {
+  const handleNoteAdd = useCallback(async (id: string, note: LeadNote) => {
     setLeadsData((prev) =>
       prev.map((l) =>
         l.id === id ? { ...l, notes: [note, ...l.notes] } : l
       )
     );
+    await addLeadNote(id, note);
   }, []);
 
   const selectedLead = leadsData.find((l) => l.id === selectedLeadId) ?? null;
@@ -86,6 +99,10 @@ function LeadsContent() {
         );
       return 0;
     });
+
+  if (loading) {
+    return <div className="p-6 text-[#64748B] text-sm">Loading leads...</div>;
+  }
 
   return (
     <div className="p-6 space-y-4">

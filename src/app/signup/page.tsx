@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
 
 export default function SignupPage() {
   const [name, setName] = useState("");
@@ -11,8 +13,9 @@ export default function SignupPage() {
   const [terms, setTerms] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const router = useRouter();
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
     if (password !== confirm) {
@@ -24,10 +27,26 @@ export default function SignupPage() {
       return;
     }
     setLoading(true);
-    setTimeout(() => {
+
+    const supabase = createClient();
+    const { data, error: authError } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { data: { full_name: name } },
+    });
+
+    if (authError) {
+      setError(authError.message);
       setLoading(false);
-      window.location.href = "/dashboard";
-    }, 1000);
+      return;
+    }
+
+    if (data.user) {
+      await supabase.from('profiles').upsert({ id: data.user.id, full_name: name, email });
+    }
+
+    router.push("/dashboard");
+    router.refresh();
   }
 
   return (
